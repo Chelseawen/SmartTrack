@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SmartTrack · 后置相机</title>
+<title>SmartTrack · 人体模型测试</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#07151d;color:#f2fbff;font:16px system-ui,"Microsoft YaHei",sans-serif;min-height:100vh;display:grid;place-items:center}
@@ -21,7 +21,7 @@ body.live h1{font-size:26px;letter-spacing:0}
 button:disabled{opacity:.65}
 </style>
 <main>
-  <small>CAPSTONE / 02</small>
+  <small>CAPSTONE / 03</small>
   <svg viewBox="0 0 180 132" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true">
     <path d="M42 36V14H64 M116 14H138V36 M42 72V94H64 M116 94H138V72"/>
     <circle cx="90" cy="43" r="13" fill="currentColor"/>
@@ -33,6 +33,8 @@ button:disabled{opacity:.65}
   <video muted playsinline autoplay hidden></video>
   <button type="button">启动后置摄像头</button>
   <output aria-live="polite">仅在本机预览，不录音、不上传。</output>
+  <button id="loadModel" type="button" style="margin-top:24px;background:#163542;color:#85f4dc">加载人体检测模型</button>
+  <output id="modelStatus" aria-live="polite">首次加载需要联网，无需打开相机。</output>
 </main>
 <script>
 const result = document.querySelector('output');
@@ -84,5 +86,37 @@ window.addEventListener('pagehide', () => stopCamera());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopCamera();
 });
+const loadButton = document.getElementById('loadModel');
+const statusLine = document.getElementById('modelStatus');
+const library = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+let detector;
+loadButton.onclick = async () => {
+  loadButton.disabled = true;
+  let step = '加载 MediaPipe';
+  statusLine.textContent = '正在加载 MediaPipe…';
+  try {
+    const { FilesetResolver, ObjectDetector } = await import(library + '/vision_bundle.mjs');
+    step = '准备运行环境';
+    statusLine.textContent = '正在准备运行环境…';
+    const files = await FilesetResolver.forVisionTasks(library + '/wasm');
+    step = '初始化人体检测模型';
+    statusLine.textContent = '正在下载并初始化模型，请稍候…';
+    detector = await ObjectDetector.createFromOptions(files, {
+      baseOptions: {
+        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite'
+      },
+      runningMode: 'VIDEO',
+      categoryAllowlist: ['person'],
+      scoreThreshold: 0.5
+    });
+    loadButton.textContent = '✓ 模型已就绪';
+    statusLine.className = 'ok';
+    statusLine.textContent = '人体检测模型加载成功，尚未开始识别。';
+  } catch (error) {
+    console.error(error);
+    statusLine.textContent = step + '失败，请检查网络并刷新重试。' + error.message;
+    loadButton.disabled = false;
+  }
+};
 </script>
 </html>
