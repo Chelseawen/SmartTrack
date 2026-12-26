@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SmartTrack · 人体模型测试</title>
+<title>SmartTrack · 人体识别</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#07151d;color:#f2fbff;font:16px system-ui,"Microsoft YaHei",sans-serif;min-height:100vh;display:grid;place-items:center}
@@ -21,7 +21,7 @@ body.live h1{font-size:26px;letter-spacing:0}
 button:disabled{opacity:.65}
 </style>
 <main>
-  <small>CAPSTONE / 03</small>
+  <small>CAPSTONE / 04</small>
   <svg viewBox="0 0 180 132" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true">
     <path d="M42 36V14H64 M116 14H138V36 M42 72V94H64 M116 94H138V72"/>
     <circle cx="90" cy="43" r="13" fill="currentColor"/>
@@ -31,17 +31,21 @@ button:disabled{opacity:.65}
   <h1>SmartTrack</h1>
   <p>180° 自动跟踪手机支架</p>
   <video muted playsinline autoplay hidden></video>
+  <output id="presence" style="margin:0 0 16px;font-size:18px;font-weight:bold">等待相机和模型就绪</output>
   <button type="button">启动后置摄像头</button>
   <output aria-live="polite">仅在本机预览，不录音、不上传。</output>
   <button id="loadModel" type="button" style="margin-top:24px;background:#163542;color:#85f4dc">加载人体检测模型</button>
   <output id="modelStatus" aria-live="polite">首次加载需要联网，无需打开相机。</output>
 </main>
 <script>
-const result = document.querySelector('output');
+const result = document.querySelector('output[aria-live]');
 const button = document.querySelector('button');
 const video = document.querySelector('video');
 let version = 0;
 function stopCamera(message = '摄像头已关闭') {
+  clearTimeout(timer);
+  presence.className = '';
+  presence.textContent = '识别已停止';
   version++;
   video.srcObject?.getTracks().forEach(track => track.stop());
   video.srcObject = null;
@@ -75,6 +79,7 @@ button.onclick = async () => {
     button.textContent = '关闭摄像头';
     result.className = 'ok';
     result.textContent = '后置摄像头已启动 · 仅本机预览';
+    startDetection();
   } catch (error) {
     if (token !== version) return;
     stopCamera(error.name === 'NotAllowedError'
@@ -111,12 +116,41 @@ loadButton.onclick = async () => {
     });
     loadButton.textContent = '✓ 模型已就绪';
     statusLine.className = 'ok';
-    statusLine.textContent = '人体检测模型加载成功，尚未开始识别。';
+    statusLine.textContent = '相机开启时自动识别人体。';
+    startDetection();
   } catch (error) {
     console.error(error);
     statusLine.textContent = step + '失败，请检查网络并刷新重试。' + error.message;
     loadButton.disabled = false;
   }
 };
+const presence = document.getElementById('presence');
+let timer;
+function startDetection() {
+  clearTimeout(timer);
+  if (!detector || !video.srcObject || button.disabled) {
+    presence.textContent = detector ? '请启动后置摄像头' : '请加载人体检测模型';
+    return;
+  }
+  let previous = -1;
+  presence.textContent = '正在识别…';
+  function scan() {
+    if (!video.srcObject || document.hidden) return;
+    if (video.readyState >= 2 && video.currentTime !== previous) {
+      previous = video.currentTime;
+      try {
+        const found = detector.detectForVideo(video, performance.now()).detections.length > 0;
+        presence.className = found ? 'ok' : '';
+        presence.textContent = found ? '✓ 检测到人体' : '未检测到人体';
+      } catch (error) {
+        presence.className = '';
+        presence.textContent = '识别失败，请刷新重试。' + error.message;
+        return;
+      }
+    }
+    timer = setTimeout(scan, 200);
+  }
+  scan();
+}
 </script>
 </html>
